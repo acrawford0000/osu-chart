@@ -118,7 +118,7 @@ func (m Mods) String() (s string) {
 	if m == 0 {
 		s = "NM"
 	}
-	for i := 0; i < len(modsString); i++ {
+	for i := range len(modsString) {
 		if activated := 1&m == 1; activated {
 			s += modsString[i]
 		}
@@ -317,7 +317,7 @@ func (rs RankedStatus) String() string {
 }
 
 func (rs *RankedStatus) UnmarshalJSON(data []byte) error {
-	var temp interface{}
+	var temp any
 	if err := json.Unmarshal(data, &temp); err != nil {
 		return err
 	}

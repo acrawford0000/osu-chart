@@ -15,10 +15,10 @@ import (
 func (c *OsuClient) login() error {
 	tokenReqBytes, err := json.Marshal(c.userCredentials)
 	if err != nil {
-		return fmt.Errorf("unable to marshal TokenRequest: %v", err)
+		return fmt.Errorf("marshal token request: %w", err)
 	}
 
-	res, err := c.httpClient.Post(enum.BaseEndpointOAuth.String(), "application/json", bytes.NewBuffer(tokenReqBytes))
+	res, err := c.httpClient.Post(enum.BaseEndpointOAuth.String(), "application/json", bytes.NewReader(tokenReqBytes))
 	if err != nil {
 		return apierror.Network("osu!", err)
 	}
@@ -31,9 +31,13 @@ func (c *OsuClient) login() error {
 		return apierror.Status("osu!", res.StatusCode)
 	}
 
-	body, err := io.ReadAll(res.Body)
+	const maxLoginBytes = 64 << 10
+	body, err := io.ReadAll(io.LimitReader(res.Body, maxLoginBytes+1))
 	if err != nil {
-		return fmt.Errorf("unable to read response body from POST request: %v", err)
+		return apierror.Network("osu!", err)
+	}
+	if len(body) > maxLoginBytes {
+		return apierror.New("INVALID_RESPONSE", "osu! returned too much login data. Please retry.")
 	}
 
 	var token model.Token
@@ -52,7 +56,7 @@ func (c *OsuClient) login() error {
 }
 
 func (c *OsuClient) loginIfTokenExpired() error {
-	if c.loginExpiration < time.Now().Unix() {
+	if c.loginExpiration <= time.Now().Unix() {
 		if err := c.login(); err != nil {
 			return err
 		}

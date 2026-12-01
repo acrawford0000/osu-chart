@@ -6,12 +6,13 @@
   let copied = false;
   let copyError = '';
   let timer;
+  let destroyed = false;
   function openLink(event) { event.preventDefault(); BrowserOpenURL(event.currentTarget.href); }
   async function copyDiscord() {
-    try { await navigator.clipboard.writeText('acrawford69'); copied = true; copyError = ''; clearTimeout(timer); timer = setTimeout(() => copied = false, 2200); }
-    catch { copyError = 'Could not copy. My Discord username is acrawford69.'; }
+    try { await navigator.clipboard.writeText('acrawford69'); if (destroyed) return; copied = true; copyError = ''; clearTimeout(timer); timer = setTimeout(() => copied = false, 2200); }
+    catch { if (!destroyed) copyError = 'Could not copy. My Discord username is acrawford69.'; }
   }
-  onDestroy(() => clearTimeout(timer));
+  onDestroy(() => { destroyed = true; clearTimeout(timer); });
 </script>
 <article class="creator-card">
   <span class="creator-tag">THE PERSON BEHIND THE CHARTS</span>

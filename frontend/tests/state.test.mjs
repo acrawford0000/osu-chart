@@ -9,6 +9,24 @@ const deferred = () => { let resolve, reject; const promise = new Promise((a,b) 
 const profile = name => ({id:1,username:name});
 const flush = () => new Promise(resolve => setTimeout(resolve,0));
 
+test('removing a player releases every cached mode without evicting other players', async () => {
+ const calls=[];
+ const state=createPlayerState({GetUser:async name=>({id:name==='one'?1:2,username:name}),GetStatsUpdates:async(id,mode)=>{calls.push([id,mode]);return [{id,mode}]}});
+ await state.addPlayer('one');await state.changePlayerMode('one','mania');await state.addPlayer('two');
+ state.removePlayer('one');
+ await state.addPlayer('one');await state.changePlayerMode('one','mania');await state.changePlayerMode('two','standard');
+ assert.deepEqual(calls,[[1,'standard'],[1,'mania'],[2,'standard'],[1,'standard'],[1,'mania']]);
+});
+
+test('late history after removal cannot repopulate the cache for a re-added player', async () => {
+ const pending=deferred();let calls=0;
+ const state=createPlayerState({GetUser:async name=>profile(name),GetStatsUpdates:async()=>++calls===1?pending.promise:[{fresh:true}]});
+ const oldLoad=state.addPlayer('demo');await flush();state.removePlayer('demo');
+ await state.addPlayer('demo');pending.resolve([{stale:true}]);await oldLoad;
+ await state.changePlayerMode('demo','standard');
+ assert.equal(calls,2);assert.deepEqual(get(state.players)[0].stats,[{fresh:true}]);
+});
+
 test('loading is derived and stays balanced after empty refresh, failure, and retry', async () => {
  let fail=true;const messages=[];
  const state=createPlayerState({GetUser:async name=>profile(name),GetStatsUpdates:async()=>{if(fail)throw 'NETWORK_TIMEOUT: History timed out. Please retry.';return []}},message=>messages.push(message));

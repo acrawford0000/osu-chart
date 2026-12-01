@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-
 	"net/http"
+	"net/url"
 	"project/backend/api/apierror"
 	"project/backend/api/client/opts"
 	"project/backend/api/enum"
@@ -61,7 +61,7 @@ func (c *OsuClient) doReq(method string, endpoint enum.Endpoint, opts opts.Opts)
 
 	req, err := buildRequest(endpoint, &token, method, opts)
 	if err != nil {
-		return nil, fmt.Errorf("unable to create a GET request to %s: %v", endpoint, err)
+		return nil, fmt.Errorf("create %s request to %s: %w", method, endpoint, err)
 	}
 
 	res, err := c.httpClient.Do(req)
@@ -74,9 +74,13 @@ func (c *OsuClient) doReq(method string, endpoint enum.Endpoint, opts opts.Opts)
 		return nil, apierror.Status("osu!", res.StatusCode)
 	}
 
-	body, err := io.ReadAll(res.Body)
+	const maxProfileBytes = 8 << 20
+	body, err := io.ReadAll(io.LimitReader(res.Body, maxProfileBytes+1))
 	if err != nil {
-		return nil, fmt.Errorf("unable to read response body: %v", err)
+		return nil, apierror.Network("osu!", err)
+	}
+	if len(body) > maxProfileBytes {
+		return nil, apierror.New("INVALID_RESPONSE", "osu! returned too much player data. Please retry.")
 	}
 
 	return body, nil
@@ -84,12 +88,12 @@ func (c *OsuClient) doReq(method string, endpoint enum.Endpoint, opts opts.Opts)
 
 // getReq is a GET request wrapper to the doReq function.
 func (c *OsuClient) getReq(endpoint enum.Endpoint, opts opts.Opts) ([]byte, error) {
-	return c.doReq("GET", endpoint, opts)
+	return c.doReq(http.MethodGet, endpoint, opts)
 }
 
 // postReq is a POST request wrapper to the doReq function.
 func (c *OsuClient) postReq(endpoint enum.Endpoint, opts opts.Opts) ([]byte, error) {
-	return c.doReq("POST", endpoint, opts)
+	return c.doReq(http.MethodPost, endpoint, opts)
 }
 
 // handleResponse handles the response of the OsuClient.doReq method.
@@ -109,12 +113,12 @@ func handleResponse[T any](body []byte, err error) (*T, error) {
 }
 
 // addQueryParams adds query parameters to the URL values.
-func addQueryParams(req *http.Request, params map[string]interface{}) {
+func addQueryParams(req *http.Request, params map[string]any) {
 	query := req.URL.Query()
 	for k, v := range params {
 		val := reflect.ValueOf(v)
 		if val.Kind() == reflect.Slice {
-			for i := 0; i < val.Len(); i++ {
+			for i := range val.Len() {
 				query.Add(k, fmt.Sprintf("%v", val.Index(i).Interface()))
 			}
 		} else {
@@ -134,9 +138,9 @@ func addHeaders(req *http.Request, accessToken *model.SensitiveString) {
 // buildRequest builds a request with the supplied opts that implement the opts.Opts interface.
 func buildRequest(endpoint enum.Endpoint, accessToken *model.SensitiveString, method string, opts opts.Opts) (*http.Request, error) {
 	var reqURL string
-	pathParams := make(map[int]interface{})
-	queryParams := make(map[string]interface{})
-	bodyParams := make(map[string]interface{})
+	pathParams := make(map[int]any)
+	queryParams := make(map[string]any)
+	bodyParams := make(map[string]any)
 
 	if opts != nil {
 		if err := handleOpts(pathParams, queryParams, bodyParams, opts); err != nil {
@@ -145,13 +149,16 @@ func buildRequest(endpoint enum.Endpoint, accessToken *model.SensitiveString, me
 	}
 
 	sortedPathParams := sortPathParams(pathParams)
+	for i, value := range sortedPathParams {
+		sortedPathParams[i] = url.PathEscape(fmt.Sprint(value))
+	}
 	reqURL = fmt.Sprintf(endpoint.String(), sortedPathParams...)
 	marshalledBody, err := json.Marshal(bodyParams)
 	if err != nil {
 		return nil, err
 	}
 
-	req, err := http.NewRequest(method, enum.BaseEndpointOsu.String()+reqURL, bytes.NewBuffer(marshalledBody))
+	req, err := http.NewRequest(method, enum.BaseEndpointOsu.String()+reqURL, bytes.NewReader(marshalledBody))
 	if err != nil {
 		return nil, err
 	}
@@ -163,18 +170,18 @@ func buildRequest(endpoint enum.Endpoint, accessToken *model.SensitiveString, me
 }
 
 // sortPathParams sorts path parameters by key. A slice of path parameters is returned.
-func sortPathParams(pathParams map[int]interface{}) (sorted []interface{}) {
-	for i := 0; i < len(pathParams); i++ {
-		sorted = append(sorted, pathParams[i])
+func sortPathParams(pathParams map[int]any) []any {
+	sorted := make([]any, len(pathParams))
+	for i := range len(pathParams) {
+		sorted[i] = pathParams[i]
 	}
-
-	return
+	return sorted
 }
 
 // handleOpts handles opts provided by the user.
 // reflect package is used to access pre-defined struct tags and parse them. Then, the value is routed into the correct
 // map based on previously mentioned struct tags.
-func handleOpts(pathParams map[int]interface{}, queryParams map[string]interface{}, bodyParams map[string]interface{}, opt opts.Opts) error {
+func handleOpts(pathParams map[int]any, queryParams map[string]any, bodyParams map[string]any, opt opts.Opts) error {
 	if err := opt.Valid(); err != nil {
 		return err
 	}
@@ -182,7 +189,7 @@ func handleOpts(pathParams map[int]interface{}, queryParams map[string]interface
 	reflectValue := reflect.ValueOf(opt)
 	reflectType := reflect.TypeOf(opt)
 
-	for i := 0; i < reflectType.NumField(); i++ {
+	for i := range reflectType.NumField() {
 		field := reflectType.Field(i)
 		param := field.Tag.Get("param")
 		index, err := strconv.ParseInt(field.Tag.Get("index"), 10, 0)
@@ -191,7 +198,7 @@ func handleOpts(pathParams map[int]interface{}, queryParams map[string]interface
 			index, err = 0, nil
 		}
 
-		var value interface{}
+		var value any
 		paramSplit := strings.Split(param, ",")
 		vField := reflectValue.Field(i)
 		if !vField.IsZero() {

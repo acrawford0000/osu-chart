@@ -2,12 +2,33 @@ package osutrack
 
 import (
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 )
+
+func TestOversizedHistoryIsRejectedEvenWhenItsPrefixIsValidJSON(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /update", func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, `{}`) })
+	mux.HandleFunc("GET /stats_history", func(w http.ResponseWriter, r *http.Request) {
+		// The old limit could silently accept this valid JSON prefix and ignore overflow.
+		fmt.Fprint(w, `[]`)
+		padding := strings.Repeat(" ", 1<<20)
+		for range 32 {
+			if _, err := io.WriteString(w, padding); err != nil {
+				return
+			}
+		}
+	})
+	server := httptest.NewServer(mux)
+	defer server.Close()
+	if _, err := getStatsUpdates(server.Client(), server.URL, 1, 0); err == nil || !strings.Contains(err.Error(), "INVALID_RESPONSE") {
+		t.Fatalf("expected size limit error, got %v", err)
+	}
+}
 
 func TestHistoryRequestsKeepPlayerAndMode(t *testing.T) {
 	var paths []string

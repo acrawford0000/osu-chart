@@ -52,7 +52,7 @@ func main() {
 
 			app.Startup(ctx)
 		},
-		Bind: []interface{}{
+		Bind: []any{
 			app,
 		},
 	},

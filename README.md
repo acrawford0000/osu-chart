@@ -47,12 +47,18 @@ Download the portable Windows x64 executable or ZIP from [GitHub Releases](https
 
 ### Requirements
 
-- Go 1.22 or newer.
+- Go **1.23.12**, matching the tested Wails CLI toolchain. The code targets Go 1.22; newer Go releases such as 1.27 are incompatible with this version of Wails' binding generator.
 - Node.js 22 and npm. Node 22 is recommended for the existing theme-build toolchain; Node 26 is currently incompatible with that toolchain.
 - Wails CLI **v2.10.2**, matching the version in `go.mod`.
 - Your platform’s [Wails prerequisites](https://v2.wails.io/docs/gettingstarted/installation/), including WebView2 on Windows.
 
 Install the matching CLI if needed:
+
+If a newer Go is installed, select the tested toolchain for this PowerShell session first:
+
+```powershell
+$env:GOTOOLCHAIN = 'go1.23.12'
+```
 
 ```sh
 go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.2
@@ -102,12 +108,22 @@ Frontend tests and production build:
 cd frontend
 npm ci
 npm test
+npm run check
 npm run build
 ```
 
 The frontend regression suite covers nearest-point selection, score-string conversion, request state, retries, concurrent mode changes, stale responses, credential initialization, and credential saves.
 
-`npm run check` currently reports five pre-existing Svelte 3 / `svelte-routing` component declaration errors. Production builds and runtime navigation have been verified; aligning the router’s types is a planned cleanup before broader dependency upgrades.
+The router is pinned to a Svelte 3 compatible version, and `npm run check` passes with zero errors and warnings.
+
+Browser regression tests run the actual Svelte/ECharts frontend with isolated, synthetic Wails API responses; they never read your credentials or call the live APIs:
+
+```sh
+npx playwright install chromium
+npm run test:e2e
+```
+
+The browser suite exercises 100 Players/Chart round trips with 4,000 total snapshots. It verifies ECharts instances are unregistered, canvases and resize observers are removed, animation frames stop, global listeners stay stable, and post-GC JavaScript heap growth stays bounded. It also checks fragmented tooltips, metric changes, removal/re-addition, refresh/history navigation, and deferred callbacks after teardown. This measures browser JavaScript retention, not total process RAM. The Windows release workflow runs the same suite before publishing.
 
 ## Legacy version
 

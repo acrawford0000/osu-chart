@@ -1,7 +1,9 @@
 package model
 
 import (
-	"strings"
+	"bytes"
+	"encoding/json"
+	"fmt"
 	"time"
 )
 
@@ -10,34 +12,21 @@ import (
 type DateTime time.Time
 
 func (t *DateTime) UnmarshalJSON(data []byte) error {
-	s := strings.Trim(string(data), "\"")
-	var layout string
-
-	if strings.Contains(s, "T") {
-		if strings.Contains(s, "Z") {
-			layout = "2006-01-02T15:04:05Z"
-		} else {
-			layout = "2006-01-02T15:04:05+00:00"
-		}
-	} else if strings.Contains(s, ":") {
-		layout = "2006-01-02 15:04:05"
-	} else {
-		layout = "2006-01-02"
-	}
-
-	if s == "null" {
-		t = nil
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		*t = DateTime{}
 		return nil
 	}
-
-	nativeTime, err := time.Parse(layout, s)
-	if err != nil {
+	var value string
+	if err := json.Unmarshal(data, &value); err != nil {
 		return err
 	}
-
-	*t = DateTime(nativeTime)
-
-	return nil
+	for _, layout := range []string{time.RFC3339Nano, time.DateTime, time.DateOnly} {
+		if parsed, err := time.Parse(layout, value); err == nil {
+			*t = DateTime(parsed)
+			return nil
+		}
+	}
+	return fmt.Errorf("invalid API timestamp %q", value)
 }
 
 func (t *DateTime) GetTime() time.Time {

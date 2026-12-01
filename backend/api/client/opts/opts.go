@@ -9,7 +9,7 @@ import (
 // The values of the cursor should be provided to next request of the same endpoint to get the next set of results.
 // If there are no more results available, a cursor with a value of null is returned: "cursor": null.
 // Note that sort option should also be specified for it to work.
-type Cursor map[string]interface{}
+type Cursor map[string]any
 
 // CursorString is a string value included in some API responses containing the parameter to get the next set of results.
 // Its value will be null (or not defined) if there are no more results available.

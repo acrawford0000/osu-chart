@@ -69,6 +69,12 @@ export function createPlayerState(api, reportError = (_message) => {}) {
   }
   function removePlayer(key) {
     requests.delete(key);
+    const player = find(key);
+    if (player?.id) {
+      for (const cacheKey of historyCache.keys()) {
+        if (cacheKey.startsWith(`${player.id}:`)) historyCache.delete(cacheKey);
+      }
+    }
     players.update(value => value.filter(player => player.key !== key));
   }
   function clearPlayers() {

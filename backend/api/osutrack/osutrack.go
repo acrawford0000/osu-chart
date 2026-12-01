@@ -41,9 +41,13 @@ func getStatsUpdates(httpClient *http.Client, baseURL string, user, mode int) ([
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		return nil, apierror.Status("osu!track", response.StatusCode)
 	}
-	body, err := io.ReadAll(io.LimitReader(response.Body, 32<<20))
+	const maxHistoryBytes = 32 << 20
+	body, err := io.ReadAll(io.LimitReader(response.Body, maxHistoryBytes+1))
 	if err != nil {
 		return nil, apierror.Network("osu!track", err)
+	}
+	if len(body) > maxHistoryBytes {
+		return nil, apierror.New("INVALID_RESPONSE", "osu!track returned too much history data. Please retry.")
 	}
 	var stats []*model.UserStats
 	if err = json.Unmarshal(body, &stats); err != nil {

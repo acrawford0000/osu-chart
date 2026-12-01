@@ -165,7 +165,7 @@
     chart.on('datazoom', scheduleTooltip);
     const resizeObserver = new ResizeObserver(() => {
       hideTooltip();
-      chart.resize();
+      chart?.resize();
     });
     resizeObserver.observe(chartDom);
     document.fonts.ready.then(() => chart?.resize());
@@ -179,6 +179,9 @@
       chart.off('datazoom', scheduleTooltip);
       chart.dispose();
       chart = null;
+      histories = [];
+      hoverPoint = null;
+      hoverFrame = 0;
     };
   });
 

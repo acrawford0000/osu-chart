@@ -59,6 +59,12 @@ jobs:
       - name: Check Svelte types
         working-directory: frontend
         run: npm run check -- --threshold warning
+      - name: Install browser for lifecycle regressions
+        working-directory: frontend
+        run: npx playwright install chromium
+      - name: Test browser navigation and resource cleanup
+        working-directory: frontend
+        run: npm run test:e2e
       - name: Install pinned Wails CLI
         run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.2
       - name: Build Windows x64 production executable

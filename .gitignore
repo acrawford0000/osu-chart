@@ -6,3 +6,5 @@ user.json
 userstats.json
 player.json
 osu_auth_credentials.json
+frontend/test-results/
+frontend/playwright-report/
