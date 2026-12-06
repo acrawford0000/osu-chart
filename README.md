@@ -45,6 +45,10 @@ Download the portable Windows x64 executable or ZIP from [GitHub Releases](https
 
 ## Run locally
 
+The experimental Nuklear frontend has a separate Windows build and parity
+checklist on the `nuklear-frontend` branch. See the
+[migration guide](docs/nuklear-migration.md).
+
 ### Requirements
 
 - Go **1.23.12**, matching the tested Wails CLI toolchain. The code targets Go 1.22; newer Go releases such as 1.27 are incompatible with this version of Wails' binding generator.
